@@ -1,5 +1,4 @@
 
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -39,8 +38,8 @@ img{width:80px;height:80px;object-fit:contain;margin-top:15px}
 
 <script>
 const supabase = window.supabase.createClient(
-  'https://ktxfmszekdaxjlgeydcp.supabase.co',
-  'sb_publishable_bH-duSTBELrycmiQ-131Ng_6rzBYzg1'
+'https://ktxfmszekdaxjlgeydcp.supabase.co',
+'sb_publishable_bH-duSTBELrycmiQ-131Ng_6rzBYzg1'
 );
 
 let userId = null;
@@ -54,7 +53,7 @@ async function start(){
     await loadBadge();
   }catch(e){
     document.getElementById('user').textContent =
-      'Открой приложение внутри ВКонтакте';
+    'Открой приложение внутри ВКонтакте';
   }
 }
 
