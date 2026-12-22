@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VK Custom Badges</title>
+<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10131c;color:white;font-family:Arial,sans-serif;padding:24px}
+h1{color:#8baaff}
+.card{background:#1d2332;padding:20px;border-radius:16px;margin-top:20px}
+button{background:#447bdb;color:white;border:0;padding:14px;border-radius:10px;width:100%;margin-top:12px}
+input{margin-top:15px;width:100%}
+img{width:64px;height:64px;object-fit:contain;margin-top:15px}
+.small{color:#aab3c5}
+</style>
+</head>
+<body>
+<h1>VK Custom Badges</h1>
+<p class="small">Твоя коллекция уникальных значков</p>
+
+<div class="card">
+<h3>Твой профиль</h3>
+<p id="user">Подключение к ВКонтакте...</p>
+</div>
+
+<div class="card">
+<h3>Загрузи свой значок</h3>
+<input type="file" id="file" accept="image/png,image/webp,image/jpeg">
+<img id="preview" hidden>
+<button onclick="saveBadge()">Выбрать значок</button>
+<p id="result" class="small"></p>
+</div>
+
+<script>
+let userId = null;
+
+async function start(){
+ try{
+  await vkBridge.send('VKWebAppInit');
+  const user = await vkBridge.send('VKWebAppGetUserInfo');
+  userId = user.id;
+  document.getElementById('user').textContent =
+    'VK ID: '+userId;
+ }catch(e){
+  document.getElementById('user').textContent =
+    'Открой приложение внутри ВКонтакте';
+ }
+}
+
+document.getElementById('file').onchange = e => {
+ const file = e.target.files[0];
+ if(!file) return;
+ if(file.size > 2*1024*1024){
+  alert('Максимальный размер 2 МБ');
+  e.target.value='';
+  return;
+ }
+ const img = document.getElementById('preview');
+ img.src = URL.createObjectURL(file);
+ img.hidden = false;
+};
+
+function saveBadge(){
+ const file = document.getElementById('file').files[0];
+ if(!file){
+  alert('Сначала выбери картинку');
+  return;
+ }
+ document.getElementById('result').textContent =
+  'Значок выбран! Хранилище подключим следующим этапом.';
+}
+
+start();
+</script>
+</body>
+</html>
