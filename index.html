@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -6,14 +7,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VK Custom Badges</title>
 <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#10131c;color:white;font-family:Arial,sans-serif;padding:24px}
+body{margin:0;background:#10131c;color:white;font-family:Arial;padding:24px}
 h1{color:#8baaff}
 .card{background:#1d2332;padding:20px;border-radius:16px;margin-top:20px}
 button{background:#447bdb;color:white;border:0;padding:14px;border-radius:10px;width:100%;margin-top:12px}
 input{margin-top:15px;width:100%}
-img{width:64px;height:64px;object-fit:contain;margin-top:15px}
+img{width:80px;height:80px;object-fit:contain;margin-top:15px}
 .small{color:#aab3c5}
 </style>
 </head>
@@ -23,54 +25,116 @@ img{width:64px;height:64px;object-fit:contain;margin-top:15px}
 
 <div class="card">
 <h3>Твой профиль</h3>
-<p id="user">Подключение к ВКонтакте...</p>
+<p id="user">Подключение...</p>
+<img id="current" hidden>
 </div>
 
 <div class="card">
 <h3>Загрузи свой значок</h3>
 <input type="file" id="file" accept="image/png,image/webp,image/jpeg">
 <img id="preview" hidden>
-<button onclick="saveBadge()">Выбрать значок</button>
+<button onclick="saveBadge()">Сохранить значок</button>
 <p id="result" class="small"></p>
 </div>
 
 <script>
+const supabase = window.supabase.createClient(
+  'https://ktxfmszekdaxjlgeydcp.supabase.co',
+  'sb_publishable_bH-duSTBELrycmiQ-131Ng_6rzBYzg1'
+);
+
 let userId = null;
 
 async function start(){
- try{
-  await vkBridge.send('VKWebAppInit');
-  const user = await vkBridge.send('VKWebAppGetUserInfo');
-  userId = user.id;
-  document.getElementById('user').textContent =
-    'VK ID: '+userId;
- }catch(e){
-  document.getElementById('user').textContent =
-    'Открой приложение внутри ВКонтакте';
- }
+  try{
+    await vkBridge.send('VKWebAppInit');
+    const user = await vkBridge.send('VKWebAppGetUserInfo');
+    userId = user.id;
+    document.getElementById('user').textContent = 'VK ID: '+userId;
+    await loadBadge();
+  }catch(e){
+    document.getElementById('user').textContent =
+      'Открой приложение внутри ВКонтакте';
+  }
+}
+
+async function loadBadge(){
+  const {data,error} = await supabase
+    .from('user_badges')
+    .select('badge_path')
+    .eq('vk_user_id',String(userId))
+    .maybeSingle();
+
+  if(error){
+    document.getElementById('result').textContent = error.message;
+    return;
+  }
+
+  if(data && data.badge_path){
+    const {data:urlData} = supabase.storage
+      .from('badges')
+      .getPublicUrl(data.badge_path);
+    const img = document.getElementById('current');
+    img.src = urlData.publicUrl;
+    img.hidden = false;
+  }
 }
 
 document.getElementById('file').onchange = e => {
- const file = e.target.files[0];
- if(!file) return;
- if(file.size > 2*1024*1024){
-  alert('Максимальный размер 2 МБ');
-  e.target.value='';
-  return;
- }
- const img = document.getElementById('preview');
- img.src = URL.createObjectURL(file);
- img.hidden = false;
+  const file = e.target.files[0];
+  if(!file) return;
+  if(file.size > 2*1024*1024){
+    alert('Максимальный размер 2 МБ');
+    e.target.value='';
+    return;
+  }
+  document.getElementById('preview').src = URL.createObjectURL(file);
+  document.getElementById('preview').hidden = false;
 };
 
-function saveBadge(){
- const file = document.getElementById('file').files[0];
- if(!file){
-  alert('Сначала выбери картинку');
-  return;
- }
- document.getElementById('result').textContent =
-  'Значок выбран! Хранилище подключим следующим этапом.';
+async function saveBadge(){
+  const file = document.getElementById('file').files[0];
+  const result = document.getElementById('result');
+
+  if(!userId){
+    result.textContent = 'Сначала открой приложение ВКонтакте';
+    return;
+  }
+  if(!file){
+    result.textContent = 'Сначала выбери картинку';
+    return;
+  }
+
+  result.textContent = 'Загрузка...';
+
+  const ext = file.type === 'image/png' ? 'png' :
+    file.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = String(userId)+'.'+ext;
+
+  const {error:uploadError} = await supabase.storage
+    .from('badges')
+    .upload(path,file,{upsert:true,contentType:file.type});
+
+  if(uploadError){
+    result.textContent = 'Ошибка загрузки: '+uploadError.message;
+    return;
+  }
+
+  const {error:dbError} = await supabase
+    .from('user_badges')
+    .upsert({
+      vk_user_id:String(userId),
+      badge_path:path,
+      updated_at:new Date().toISOString()
+    });
+
+  if(dbError){
+    result.textContent = 'Ошибка базы: '+dbError.message;
+    return;
+  }
+
+  result.textContent = 'Значок успешно сохранён!';
+  await loadBadge();
 }
 
 start();
