@@ -1,21 +1,21 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VK Custom Badges</title>
-
 <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
-
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#10131c;color:white;font-family:Arial;padding:24px}
+body{margin:0;background:#10131c;color:white;font-family:Arial,sans-serif;padding:24px}
 h1{color:#8baaff}
 .card{background:#1d2332;padding:20px;border-radius:16px;margin-top:20px}
 button{background:#447bdb;color:white;border:0;padding:14px;border-radius:10px;width:100%;margin-top:12px}
+button:disabled{opacity:.5}
 input{margin-top:15px;width:100%}
-img{width:80px;height:80px;object-fit:contain;margin-top:15px}
-.small{color:#aab3c5;overflow-wrap:anywhere}
+img{width:64px;height:64px;object-fit:contain;margin-top:15px}
+.small{color:#aab3c5}
 </style>
 </head>
 <body>
@@ -26,14 +26,17 @@ img{width:80px;height:80px;object-fit:contain;margin-top:15px}
 <div class="card">
 <h3>Твой профиль</h3>
 <p id="user">Подключение к ВКонтакте...</p>
-<img id="current" hidden>
+</div>
+
+<div class="card">
+<h3>Твой значок</h3>
+<img id="preview" hidden>
 </div>
 
 <div class="card">
 <h3>Загрузи свой значок</h3>
 <input type="file" id="file" accept="image/png,image/webp,image/jpeg">
-<img id="preview" hidden>
-<button id="save">Сохранить значок</button>
+<button id="save" onclick="saveBadge()">Сохранить значок</button>
 <p id="result" class="small"></p>
 </div>
 
@@ -44,142 +47,124 @@ const SUPABASE_KEY = 'sb_publishable_bH-duSTBELrycmiQ-131Ng_6rzBYzg1';
 let userId = null;
 let db = null;
 
-const userText = document.getElementById('user');
-const result = document.getElementById('result');
-const preview = document.getElementById('preview');
-const current = document.getElementById('current');
-
 function loadSupabase(){
-  return new Promise((resolve,reject)=>{
-    if(window.supabase){
-      resolve();
-      return;
-    }
-    const script=document.createElement('script');
-    script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-    script.onload=()=>window.supabase ? resolve() : reject(new Error('Supabase не найден'));
-    script.onerror=()=>reject(new Error('Не удалось загрузить библиотеку Supabase'));
-    document.head.appendChild(script);
-  });
+ return new Promise((resolve,reject)=>{
+  if(window.supabase){resolve();return;}
+  const script=document.createElement('script');
+  script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+  script.onload=()=>window.supabase ? resolve() : reject(new Error('Supabase не найден'));
+  script.onerror=()=>reject(new Error('Не удалось загрузить библиотеку Supabase'));
+  document.head.appendChild(script);
+ });
 }
 
 async function start(){
-  try{
-    await vkBridge.send('VKWebAppInit');
-    const user=await vkBridge.send('VKWebAppGetUserInfo');
-    userId=String(user.id);
-    userText.textContent='VK ID: '+userId;
-  }catch(e){
-    userText.textContent='Не удалось получить VK ID. Открой приложение внутри ВКонтакте.';
-    return;
-  }
+ try{
+  await vkBridge.send('VKWebAppInit');
+  const user=await vkBridge.send('VKWebAppGetUserInfo');
+  userId=user.id;
+  document.getElementById('user').textContent='VK ID: '+userId;
+ }catch(e){
+  document.getElementById('user').textContent='Открой приложение внутри ВКонтакте';
+  return;
+ }
 
-  try{
-    await loadSupabase();
-    db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-    await loadBadge();
-  }catch(e){
-    result.textContent='Ошибка подключения базы: '+e.message;
-  }
+ try{
+  await loadSupabase();
+  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  await loadBadge();
+ }catch(e){
+  document.getElementById('result').textContent='Ошибка подключения: '+e.message;
+ }
 }
 
 async function loadBadge(){
-  if(!db || !userId)return;
+ const {data,error}=await db
+  .from('user_badges')
+  .select('badge_path')
+  .eq('vk_user_id',String(userId))
+  .maybeSingle();
 
-  const {data,error}=await db
-    .from('user_badges')
-    .select('badge_path')
-    .eq('vk_user_id',userId)
-    .maybeSingle();
+ if(error) throw error;
 
-  if(error){
-    result.textContent='Ошибка чтения: '+error.message;
-    return;
-  }
+ if(data && data.badge_path){
+  const {data: urlData}=db.storage
+   .from('budges')
+   .getPublicUrl(data.badge_path);
 
-  if(data && data.badge_path){
-    const {data:urlData}=db.storage.from('badges').getPublicUrl(data.badge_path);
-    current.onload=()=>current.hidden=false;
-    current.src=urlData.publicUrl+'?t='+Date.now();
-  }
+  const img=document.getElementById('preview');
+  img.src=urlData.publicUrl;
+  img.hidden=false;
+ }
 }
 
-document.getElementById('file').addEventListener('change',e=>{
-  const file=e.target.files[0];
-  if(!file)return;
+document.getElementById('file').onchange=e=>{
+ const file=e.target.files[0];
+ if(!file)return;
 
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){
-    result.textContent='Выбери PNG, JPG или WEBP.';
-    e.target.value='';
-    return;
-  }
+ if(file.size>2*1024*1024){
+  alert('Максимальный размер 2 МБ');
+  e.target.value='';
+  return;
+ }
 
-  if(file.size>2*1024*1024){
-    result.textContent='Максимальный размер — 2 МБ.';
-    e.target.value='';
-    return;
-  }
-
-  preview.src=URL.createObjectURL(file);
-  preview.hidden=false;
-  result.textContent='';
-});
-
-document.getElementById('save').addEventListener('click',saveBadge);
+ const img=document.getElementById('preview');
+ img.src=URL.createObjectURL(file);
+ img.hidden=false;
+};
 
 async function saveBadge(){
-  const file=document.getElementById('file').files[0];
+ const file=document.getElementById('file').files[0];
+ const result=document.getElementById('result');
+ const button=document.getElementById('save');
 
-  if(!userId){
-    result.textContent='Нет VK ID. Открой приложение ВКонтакте.';
-    return;
-  }
+ if(!file){
+  alert('Сначала выбери картинку');
+  return;
+ }
 
-  if(!db){
-    result.textContent='База данных пока не подключена.';
-    return;
-  }
+ if(!userId || !db){
+  result.textContent='Подключение ещё не готово. Перезапусти приложение.';
+  return;
+ }
 
-  if(!file){
-    result.textContent='Сначала выбери картинку.';
-    return;
-  }
+ button.disabled=true;
+ result.textContent='Сохраняю значок...';
 
-  const ext=file.type==='image/png'?'png':
-    file.type==='image/webp'?'webp':'jpg';
+ try{
+  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+  const path=String(userId)+'/'+Date.now()+'-'+safeName;
 
-  const path=userId+'.'+ext;
+  const {error: uploadError}=await db.storage
+   .from('budges')
+   .upload(path,file,{contentType:file.type,upsert:true});
 
-  result.textContent='Загружаем картинку...';
-  document.getElementById('save').disabled=true;
+  if(uploadError) throw uploadError;
 
-  try{
-    const {error:uploadError}=await db.storage
-      .from('budges')
-      .upload(path,file,{upsert:true,contentType:file.type});
+  const {error: saveError}=await db
+   .from('user_badges')
+   .upsert({
+    vk_user_id:String(userId),
+    badge_path:path,
+    updated_at:new Date().toISOString()
+   },{onConflict:'vk_user_id'});
 
-    if(uploadError)throw uploadError;
+  if(saveError) throw saveError;
 
-    result.textContent='Сохраняем профиль...';
+  const {data:urlData}=db.storage
+   .from('budges')
+   .getPublicUrl(path);
 
-    const {error:dbError}=await db
-      .from('user_budges')
-      .upsert({
-        vk_user_id:userId,
-        badge_path:path,
-        updated_at:new Date().toISOString()
-      },{onConflict:'vk_user_id'});
+  const img=document.getElementById('preview');
+  img.src=urlData.publicUrl;
+  img.hidden=false;
 
-    if(dbError)throw dbError;
-
-    result.textContent='Значок успешно сохранён!';
-    await loadBadge();
-
-  }catch(e){
-    result.textContent='Ошибка: '+e.message;
-  }finally{
-    document.getElementById('save').disabled=false;
-  }
+  result.textContent='Значок успешно сохранён!';
+ }catch(e){
+  result.textContent='Ошибка: '+e.message;
+ }finally{
+  button.disabled=false;
+ }
 }
 
 start();
