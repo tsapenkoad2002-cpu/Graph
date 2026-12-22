@@ -155,7 +155,7 @@ async function saveBadge(){
 
   try{
     const {error:uploadError}=await db.storage
-      .from('badges')
+      .from('budges')
       .upload(path,file,{upsert:true,contentType:file.type});
 
     if(uploadError)throw uploadError;
@@ -163,7 +163,7 @@ async function saveBadge(){
     result.textContent='Сохраняем профиль...';
 
     const {error:dbError}=await db
-      .from('user_badges')
+      .from('user_budges')
       .upsert({
         vk_user_id:userId,
         badge_path:path,
